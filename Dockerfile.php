@@ -4,29 +4,20 @@ FROM php:8.6-fpm-alpine
 # Set working directory
 WORKDIR /var/www/html
 
-# Install system dependencies
-# build-base is for compiling extensions, mysql-client for pdo_mysql and mysql CLI
-# icu-dev for intl, libzip-dev for zip, libpng-dev/libjpeg-turbo-dev/freetype-dev for gd
-# oniguruma-dev for mbstring, hiredis-dev for redis PECL extension
-RUN apk update && apk add --no-cache \
-    build-base \
+# Install runtime utilities (mysql-client for CLI, git & unzip for Composer)
+RUN apk add --no-cache \
     mysql-client \
-    icu-dev \
-    libzip-dev \
-    zlib-dev \
-    libpng-dev \
-    libjpeg-turbo-dev \
-    freetype-dev \
-    oniguruma-dev \
     git \
-    unzip \
-    hiredis-dev
+    unzip
 
-# Install PHP extensions
-# Configure GD with FreeType and JPEG support
+# Install PHP extensions using docker-php-extension-installer
+# (PECL was removed from official PHP 8.6+ images; this also cleans up build deps)
 # Note: opcache is already built into PHP 8.5+
-RUN docker-php-ext-configure gd --with-freetype --with-jpeg \
-    && docker-php-ext-install -j$(nproc) \
+COPY --from=mlocati/php-extension-installer:latest /usr/bin/install-php-extensions /usr/local/bin/
+
+# phpredis 6.3.0 fails on PHP 8.6 (XtOffsetOf removed); use 6.4.0RC1 until 6.4.0 stable is released
+RUN install-php-extensions \
+    mysqli \
     pdo_mysql \
     zip \
     intl \
@@ -34,15 +25,8 @@ RUN docker-php-ext-configure gd --with-freetype --with-jpeg \
     mbstring \
     exif \
     pcntl \
-    bcmath
-
-# Install Redis PECL extension
-# build-base and hiredis-dev are already installed.
-# phpize (used by pecl) needs autoconf. We install it temporarily.
-RUN apk add --no-cache --virtual .build-deps-redis autoconf \
-    && pecl install redis \
-    && docker-php-ext-enable redis \
-    && apk del .build-deps-redis
+    bcmath \
+    redis-6.4.0RC1
 
 # Install Composer globally
 COPY --from=composer:latest /usr/bin/composer /usr/bin/composer

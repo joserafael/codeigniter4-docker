@@ -19,7 +19,6 @@ Antes de começar, certifique-se de ter os seguintes softwares instalados em sua
 *   Docker
 *   Docker Compose
 *   Composer (necessário para executar o script `setup.sh`)
-*   Composer (necessário para executar o script `setup.sh`)
 
 ## Como Usar
 

@@ -51,6 +51,7 @@ echo "Updating configuration files to use '$PROJECT_NAME'..."
 if sed -i.bak \
     -e "s#\./${PLACEHOLDER_PROJECT_NAME}:/var/www/html/${PLACEHOLDER_PROJECT_NAME}#\./${PROJECT_NAME}:/var/www/html/${PROJECT_NAME}#g" \
     -e "s#working_dir: /var/www/html/${PLACEHOLDER_PROJECT_NAME}#working_dir: /var/www/html/${PROJECT_NAME}#g" \
+    -e "s#email.fromName: '${PLACEHOLDER_PROJECT_NAME}'#email.fromName: '${PROJECT_NAME}'#g" \
     "$DOCKER_COMPOSE_FILE"; then
   echo "File '$DOCKER_COMPOSE_FILE' updated."
   rm -f "${DOCKER_COMPOSE_FILE}.bak" # Remove backup if sed succeeded
