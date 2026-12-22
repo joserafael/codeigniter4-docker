@@ -43,6 +43,10 @@ COPY docker/php/php.ini "$PHP_INI_DIR/conf.d/99-custom.ini"
 # Install Composer globally
 COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
 
+# Ignore upper-bound PHP constraints (php+) in Composer while still enforcing minimum PHP versions
+# (e.g. codeigniter4/framework v4.7.x locks laminas/laminas-escaper ~2.18.0 which caps PHP at ~8.5.0)
+ENV COMPOSER_IGNORE_PLATFORM_REQ=php+
+
 # Expose port 9000 and start php-fpm server
 EXPOSE 9000
 CMD ["php-fpm"]

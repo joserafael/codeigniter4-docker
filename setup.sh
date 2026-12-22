@@ -90,7 +90,7 @@ mkdir -p "$PROJECT_NAME"
 if ! docker compose run --rm --no-deps \
     --user "$(id -u):$(id -g)" \
     -e COMPOSER_HOME=/tmp/composer \
-    app composer create-project codeigniter4/appstarter . --prefer-dist --no-interaction; then
+    app composer create-project codeigniter4/appstarter . --prefer-dist --no-interaction --ignore-platform-req=php+; then
   echo "Error: Failed to create CodeIgniter project with Composer inside Docker. Restoring files and aborting."
   rm -rf "$PROJECT_NAME"
   restore_configs
