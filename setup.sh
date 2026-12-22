@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Script to configure a new CodeIgniter 4 project with Docker.
+# Script to configure a new CodeIgniter 4 project with Docker (PHP 8.6.1).
 
 # Paths for configuration files
 DOCKER_COMPOSE_FILE="docker-compose.yml"
@@ -9,6 +9,17 @@ NGINX_CONF_FILE="docker/nginx/default.conf"
 # Current placeholder in configuration files that will be replaced.
 # Make sure your template files use this placeholder.
 PLACEHOLDER_PROJECT_NAME="codeigniter_project"
+
+# --- Verify Docker and Docker Compose V2 availability ---
+if ! command -v docker >/dev/null 2>&1; then
+  echo "Error: Docker is not installed or not in PATH. Aborting."
+  exit 1
+fi
+
+if ! docker compose version >/dev/null 2>&1; then
+  echo "Error: 'docker compose' (Docker Compose V2+) is not available. Aborting."
+  exit 1
+fi
 
 # --- Request project name from user ---
 read -p "Enter the name for your CodeIgniter project (ex: my_ci_app): " PROJECT_NAME
@@ -31,66 +42,65 @@ if [ -d "$PROJECT_NAME" ]; then
   exit 1
 fi
 
-# --- Create CodeIgniter project ---
-echo "Creating CodeIgniter project '$PROJECT_NAME'..."
-if ! composer create-project codeigniter4/appstarter "$PROJECT_NAME" --prefer-dist --no-interaction; then
-  echo "Error: Failed to create CodeIgniter project with Composer. Aborting."
-  # Try to clean up created folder if Composer fails
-  if [ -d "$PROJECT_NAME" ]; then
-    rm -rf "$PROJECT_NAME"
+# Helper to restore backed-up configuration files on failure
+restore_configs() {
+  if [ -f "${DOCKER_COMPOSE_FILE}.bak" ]; then
+    mv "${DOCKER_COMPOSE_FILE}.bak" "$DOCKER_COMPOSE_FILE"
   fi
+  if [ -f "${NGINX_CONF_FILE}.bak" ]; then
+    mv "${NGINX_CONF_FILE}.bak" "$NGINX_CONF_FILE"
+  fi
+}
+
+echo "Building PHP 8.6.1 container image..."
+if ! docker compose build app; then
+  echo "Error: Failed to build the PHP 8.6.1 Docker image. Aborting."
   exit 1
 fi
-echo "CodeIgniter project '$PROJECT_NAME' created successfully in folder './$PROJECT_NAME'."
 
 echo "Updating configuration files to use '$PROJECT_NAME'..."
 
 # --- Update docker-compose.yml ---
 # Uses # as delimiter for sed to avoid conflicts with slashes / in paths.
-# Creates a .bak file as backup.
-if sed -i.bak \
-    -e "s#\./${PLACEHOLDER_PROJECT_NAME}:/var/www/html/${PLACEHOLDER_PROJECT_NAME}#\./${PROJECT_NAME}:/var/www/html/${PROJECT_NAME}#g" \
+# Creates a .bak file as backup until setup finishes.
+if ! sed -i.bak \
+    -e "s#\./${PLACEHOLDER_PROJECT_NAME}:/var/www/html/${PLACEHOLDER_PROJECT_NAME}#./${PROJECT_NAME}:/var/www/html/${PROJECT_NAME}#g" \
     -e "s#working_dir: /var/www/html/${PLACEHOLDER_PROJECT_NAME}#working_dir: /var/www/html/${PROJECT_NAME}#g" \
     -e "s#email.fromName: '${PLACEHOLDER_PROJECT_NAME}'#email.fromName: '${PROJECT_NAME}'#g" \
     -e "s#container_name: codeigniter_#container_name: ${PROJECT_NAME}_#g" \
     "$DOCKER_COMPOSE_FILE"; then
-  echo "File '$DOCKER_COMPOSE_FILE' updated."
-  rm -f "${DOCKER_COMPOSE_FILE}.bak" # Remove backup if sed succeeded
-else
   echo "Error: Failed to update '$DOCKER_COMPOSE_FILE'."
-  if [ -f "${DOCKER_COMPOSE_FILE}.bak" ]; then
-    echo "Restoring '$DOCKER_COMPOSE_FILE' from '${DOCKER_COMPOSE_FILE}.bak'..."
-    if mv "${DOCKER_COMPOSE_FILE}.bak" "$DOCKER_COMPOSE_FILE"; then
-      echo "'$DOCKER_COMPOSE_FILE' restored successfully."
-    else
-      echo "Critical error: Failed to restore '$DOCKER_COMPOSE_FILE' from '${DOCKER_COMPOSE_FILE}.bak'. Please check manually."
-    fi
-  else
-    echo "Backup file '${DOCKER_COMPOSE_FILE}.bak' not found. Could not restore."
-  fi
+  restore_configs
   exit 1
 fi
+echo "File '$DOCKER_COMPOSE_FILE' updated."
 
 # --- Update docker/nginx/default.conf ---
-if sed -i.bak "s#root /var/www/html/${PLACEHOLDER_PROJECT_NAME}/public;#root /var/www/html/${PROJECT_NAME}/public;#g" "$NGINX_CONF_FILE"; then
-  echo "File '$NGINX_CONF_FILE' updated."
-  rm -f "${NGINX_CONF_FILE}.bak" # Remove backup if sed succeeded
-else
+if ! sed -i.bak "s#root /var/www/html/${PLACEHOLDER_PROJECT_NAME}/public;#root /var/www/html/${PROJECT_NAME}/public;#g" "$NGINX_CONF_FILE"; then
   echo "Error: Failed to update '$NGINX_CONF_FILE'."
-  if [ -f "${NGINX_CONF_FILE}.bak" ]; then
-    echo "Restoring '$NGINX_CONF_FILE' from '${NGINX_CONF_FILE}.bak'..."
-    if mv "${NGINX_CONF_FILE}.bak" "$NGINX_CONF_FILE"; then
-      echo "'$NGINX_CONF_FILE' restored successfully."
-    else
-      echo "Critical error: Failed to restore '$NGINX_CONF_FILE' from '${NGINX_CONF_FILE}.bak'. Please check manually."
-    fi
-  else
-    echo "Backup file '${NGINX_CONF_FILE}.bak' not found. Could not restore."
-  fi
+  restore_configs
+  exit 1
+fi
+echo "File '$NGINX_CONF_FILE' updated."
+
+# --- Create CodeIgniter project inside the PHP 8.6.1 container ---
+echo "Creating CodeIgniter project '$PROJECT_NAME' using PHP 8.6.1 container..."
+mkdir -p "$PROJECT_NAME"
+
+if ! docker compose run --rm --no-deps \
+    --user "$(id -u):$(id -g)" \
+    -e COMPOSER_HOME=/tmp/composer \
+    app composer create-project codeigniter4/appstarter . --prefer-dist --no-interaction; then
+  echo "Error: Failed to create CodeIgniter project with Composer inside Docker. Restoring files and aborting."
+  rm -rf "$PROJECT_NAME"
+  restore_configs
   exit 1
 fi
 
+# Clean up backup files after everything succeeded
+rm -f "${DOCKER_COMPOSE_FILE}.bak" "${NGINX_CONF_FILE}.bak"
 
+echo "CodeIgniter project '$PROJECT_NAME' created successfully in folder './$PROJECT_NAME'."
 echo ""
 echo "Configuration complete!"
 echo "Your CodeIgniter project is ready in folder: $PROJECT_NAME"
@@ -110,6 +120,6 @@ else
   echo ".git directory kept."
 fi
 
-echo "Now you can run 'docker-compose up -d --build' to start your Docker environment."
+echo "Now you can run 'docker compose up -d' to start your Docker environment."
 
 exit 0

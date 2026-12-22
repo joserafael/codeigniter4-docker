@@ -4,7 +4,7 @@ This repository provides a complete Docker configuration for developing CodeIgni
 
 ## Features
 
-*   **PHP 8.6-FPM**
+*   **PHP 8.6.1-FPM** (Alpine)
 *   **Nginx** as web server.
 *   **MySQL 8.0** as database.
 *   **Redis** for cache or sessions.
@@ -17,8 +17,9 @@ This repository provides a complete Docker configuration for developing CodeIgni
 Before starting, make sure you have the following software installed on your machine:
 
 *   Docker
-*   Docker Compose
-*   Composer (required to run the `setup.sh` script)
+*   Docker Compose V2 (`docker compose`)
+
+*(Local PHP or Composer installation is not required; `setup.sh` runs Composer inside the PHP 8.6.1 container.)*
 
 ## How to Use
 
@@ -44,8 +45,8 @@ chmod +x setup.sh
 ```
 The script will:
 1.  Request a name for your new CodeIgniter project (e.g., `my_app_ci`).
-2.  Create a new folder with the provided name and install CodeIgniter 4 in it using `composer create-project`.
-3.  Automatically update `docker-compose.yml` and `docker/nginx/default.conf` files to use the project name you provided.
+2.  Build the PHP 8.6.1 Docker image and update `docker-compose.yml` and `docker/nginx/default.conf` to use the project name you provided.
+3.  Create a new folder with the provided name and install CodeIgniter 4 in it using `composer create-project` inside the PHP 8.6.1 container.
 
 **Note:** The script assumes that `docker-compose.yml` and `docker/nginx/default.conf` files initially use `codeigniter_project` as a placeholder for the project directory name.
 
@@ -65,7 +66,7 @@ The database, Redis, and email settings in `docker-compose.yml` (`environment` s
 
 Go back to the root of the Docker repository (where `docker-compose.yml` is) and run:
 ```bash
-docker-compose up -d --build
+docker compose up -d --build
 ```
 This command will build the images (the first time or if `Dockerfile.php` changes) and start all services in the background.
 
@@ -90,13 +91,13 @@ To run Composer commands (like `install`, `update`, `require`) or CodeIgniter `p
 
 ```bash
 # Example to install Composer dependencies
-docker-compose exec app composer install
+docker compose exec app composer install
 
 # Example to run CodeIgniter migrations
-docker-compose exec app php spark migrate
+docker compose exec app php spark migrate
 
 # Example to install a new package
-docker-compose exec app composer require vendor/package
+docker compose exec app composer require vendor/package
 ```
 The default working directory inside the `app` container is already the root of your CodeIgniter project.
 
@@ -104,18 +105,18 @@ The default working directory inside the `app` container is already the root of 
 
 To stop all containers:
 ```bash
-docker-compose down
+docker compose down
 ```
 If you want to remove volumes (and lose MySQL and Redis data):
 ```bash
-docker-compose down -v
+docker compose down -v
 ```
 
 ## Project Structure
 
-*   `Dockerfile.php`: Defines the Docker image for the PHP/CodeIgniter application.
+*   `Dockerfile.php`: Defines the Docker image for the PHP 8.6.1 / CodeIgniter application.
 *   `docker-compose.yml`: Orchestrates all Docker services.
-*   `docker/`: Contains specific Docker service configurations (e.g., Nginx).
+*   `docker/`: Contains specific Docker service configurations (`docker/php/php.ini` and `docker/nginx/default.conf`).
 *   `setup.sh`: Script to initialize a new CodeIgniter project.
 *   `.gitignore`: File to ignore files and folders from version control.
 *   `YOUR_PROJECT_NAME/`: Folder created by `setup.sh` containing your CodeIgniter application.
